@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: devsync-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: devsyncpassword
+      POSTGRES_DB: devsync
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./DevSync/backend
+      dockerfile: Dockerfile
+    container_name: devsync-backend
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgresql://postgres:devsyncpassword@postgres:5432/devsync?schema=public"
+      JWT_SECRET: "devsync-super-secret-jwt-key"
+      PORT: 3000
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./DevSync/frontend
+      dockerfile: Dockerfile
+    container_name: devsync-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
