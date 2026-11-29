@@ -49,7 +49,8 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => {
-    const socket = io('http://localhost:3000/chat', {
+    const backendUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const socket = io(`${backendUrl}/chat`, {
       transports: ['websocket', 'polling'],
     });
     socketRef.current = socket;
