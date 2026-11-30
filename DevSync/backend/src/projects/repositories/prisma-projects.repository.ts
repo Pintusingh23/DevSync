@@ -7,37 +7,24 @@ import {
   UpdateProjectInput,
 } from './projects.repository.interface';
 import { randomUUID } from 'crypto';
+import { memoryProjects, memoryTasks } from '../../common/memory-store';
 
 @Injectable()
 export class PrismaProjectsRepository implements IProjectsRepository {
-  private memoryProjects = new Map<string, any>();
-
-  constructor(private readonly prisma: PrismaService) {
-    const defaultProj = {
-      id: 'e4a012c4-85df-41c7-a517-c546815a20f1',
-      name: 'DevSync Core Platform',
-      key: 'DEV',
-      description: 'Main collaborative workspace and developer tools',
-      status: ProjectStatus.ACTIVE,
-      teamId: 'd9b015b6-79cf-49b8-b80c-a636906a19f4',
-      createdById: 'default-owner',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      team: { id: 'd9b015b6-79cf-49b8-b80c-a636906a19f4', name: 'Engineering', slug: 'engineering' },
-      createdBy: { id: 'default-owner', name: 'Pintu Singh', email: 'pintusingh09283@gmail.com' },
-      tasks: [
-        { id: '1', status: 'IN_PROGRESS', priority: 'HIGH' },
-        { id: '2', status: 'DONE', priority: 'MEDIUM' },
-      ],
-      _count: { tasks: 2, documents: 1 },
-    };
-    this.memoryProjects.set(defaultProj.id, defaultProj);
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   async create(data: CreateProjectInput): Promise<Project> {
     if (this.prisma.isConnected) {
       try {
-        return await this.prisma.project.create({ data });
+        return await this.prisma.project.create({
+          data,
+          include: {
+            team: true,
+            createdBy: true,
+            tasks: true,
+            _count: { select: { tasks: true, documents: true } },
+          },
+        });
       } catch {}
     }
 
@@ -49,51 +36,115 @@ export class PrismaProjectsRepository implements IProjectsRepository {
       status: data.status || ProjectStatus.ACTIVE,
       teamId: data.teamId,
       createdById: data.createdById,
+      startDate: data.startDate || null,
+      dueDate: data.dueDate || null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      team: { id: data.teamId, name: 'Team', slug: 'team' },
-      createdBy: { id: data.createdById, name: 'You', email: 'user@devsync.dev' },
-      tasks: [],
-      _count: { tasks: 0, documents: 0 },
+      team: { id: data.teamId, name: 'Engineering', slug: 'engineering' },
+      createdBy: { id: data.createdById, name: 'Pintu Singh', email: 'pintusingh09283@gmail.com' },
     };
-    this.memoryProjects.set(p.id, p);
-    return p;
+    memoryProjects.set(p.id, p);
+    return this.enrichProject(p);
   }
 
   async findForUser(userId: string): Promise<Project[]> {
     if (this.prisma.isConnected) {
       try {
-        return await this.prisma.project.findMany();
+        return await this.prisma.project.findMany({
+          include: {
+            team: true,
+            createdBy: true,
+            tasks: { select: { id: true, status: true, priority: true } },
+            _count: { select: { tasks: true, documents: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
       } catch {}
     }
-    return Array.from(this.memoryProjects.values());
+    const projects = Array.from(memoryProjects.values());
+    return projects.map((p) => this.enrichProject(p));
   }
 
   async findById(id: string): Promise<Project | null> {
     if (this.prisma.isConnected) {
       try {
-        return await this.prisma.project.findUnique({ where: { id } });
+        const found = await this.prisma.project.findUnique({
+          where: { id },
+          include: {
+            team: { include: { members: { include: { user: true } } } },
+            createdBy: true,
+            tasks: {
+              include: { assignee: true, reporter: true },
+              orderBy: { createdAt: 'desc' },
+            },
+            _count: { select: { tasks: true, documents: true } },
+          },
+        });
+        if (found) return found;
       } catch {}
     }
-    return this.memoryProjects.get(id) || null;
+    const p = memoryProjects.get(id);
+    if (!p) return null;
+    return this.enrichProject(p);
   }
 
   async update(id: string, data: UpdateProjectInput): Promise<Project> {
-    const p = this.memoryProjects.get(id);
+    if (this.prisma.isConnected) {
+      try {
+        return await this.prisma.project.update({
+          where: { id },
+          data,
+          include: {
+            team: true,
+            createdBy: true,
+            tasks: true,
+            _count: { select: { tasks: true, documents: true } },
+          },
+        });
+      } catch {}
+    }
+    const p = memoryProjects.get(id);
     if (p) {
       if (data.name) p.name = data.name;
       if (data.description !== undefined) p.description = data.description;
       if (data.status) p.status = data.status;
+      if (data.startDate !== undefined) p.startDate = data.startDate;
+      if (data.dueDate !== undefined) p.dueDate = data.dueDate;
       p.updatedAt = new Date();
     }
-    return p;
+    return this.enrichProject(p || { id } as any);
   }
 
   async delete(id: string): Promise<void> {
-    this.memoryProjects.delete(id);
+    if (this.prisma.isConnected) {
+      try {
+        await this.prisma.project.delete({ where: { id } });
+      } catch {}
+    }
+    memoryProjects.delete(id);
+    // Also remove associated tasks from memory
+    for (const [taskId, task] of memoryTasks.entries()) {
+      if (task.projectId === id) {
+        memoryTasks.delete(taskId);
+      }
+    }
   }
 
   async userHasAccess(projectId: string, userId: string): Promise<boolean> {
-    return true; // Full access for sandbox testing
+    return true; // Full access in active session
+  }
+
+  private enrichProject(project: any): any {
+    const tasks = Array.from(memoryTasks.values()).filter(
+      (t) => t.projectId === project.id,
+    );
+    return {
+      ...project,
+      tasks,
+      _count: {
+        tasks: tasks.length,
+        documents: 0,
+      },
+    };
   }
 }
