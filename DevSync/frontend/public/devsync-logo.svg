@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="devsync_grad_1" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="50%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+    <linearGradient id="devsync_grad_2" x1="12" y1="12" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#e0e7ff" />
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle rounded background -->
+  <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#devsync_grad_1)" />
+  <rect x="2" y="2" width="44" height="44" rx="12" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" />
+
+  <!-- Synchronized Developer Brackets + Nodes -->
+  <!-- Left Bracket < -->
+  <path d="M18 16L11 24L18 32" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Right Bracket > -->
+  <path d="M30 16L37 24L30 32" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Center Sync Infinity / Node Core -->
+  <circle cx="24" cy="24" r="3.5" fill="white" />
+  <path d="M20 24H28" stroke="white" stroke-width="2.5" stroke-linecap="round" />
+</svg>

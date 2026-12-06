@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  DEVELOPER
+  VIEWER
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  avatarUrl    String?  @map("avatar_url")
+  jobTitle     String?  @map("job_title")
+  bio          String?
+  role         UserRole @default(DEVELOPER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  ownedTeams        Team[]        @relation("TeamOwner")
+  teamMemberships   TeamMember[]
+  createdProjects   Project[]     @relation("ProjectCreator")
+  assignedTasks     Task[]        @relation("TaskAssignee")
+  reportedTasks     Task[]        @relation("TaskReporter")
+  sentMessages      Message[]
+  authoredDocuments Document[]    @relation("DocumentAuthor")
+  editedDocuments   Document[]    @relation("DocumentEditor")
+  notifications     Notification[]
+  activityLogs      ActivityLog[]
+
+  @@map("users")
+}
+
+model Team {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String?
+  ownerId     String   @map("owner_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner        User          @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members      TeamMember[]
+  projects     Project[]
+  messages     Message[]
+  activityLogs ActivityLog[]
+
+  @@index([ownerId])
+  @@map("teams")
+}
+
+model TeamMember {
+  id       String   @id @default(uuid()) @db.Uuid
+  teamId   String   @map("team_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     UserRole @default(DEVELOPER)
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String
+  key         String
+  description String?
+  status      ProjectStatus @default(PLANNING)
+  teamId      String        @map("team_id") @db.Uuid
+  createdById String        @map("created_by_id") @db.Uuid
+  startDate   DateTime?     @map("start_date")
+  dueDate     DateTime?     @map("due_date")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  team         Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  tasks        Task[]
+  documents    Document[]
+  messages     Message[]
+  activityLogs ActivityLog[]
+
+  @@unique([teamId, key])
+  @@index([teamId])
+  @@index([status])
+  @@map("projects")
+}
+
+model Task {
+  id          String       @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  projectId   String       @map("project_id") @db.Uuid
+  assigneeId  String?      @map("assignee_id") @db.Uuid
+  reporterId  String       @map("reporter_id") @db.Uuid
+  dueDate     DateTime?    @map("due_date")
+  position    Int          @default(0)
+  tags        String[]     @default([])
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reporter User    @relation("TaskReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, status])
+  @@index([assigneeId])
+  @@index([priority])
+  @@map("tasks")
+}
+
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id")
+  content        String
+  senderId       String   @map("sender_id") @db.Uuid
+  teamId         String?  @map("team_id") @db.Uuid
+  projectId      String?  @map("project_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  sender  User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  team    Team?    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model Document {
+  id             String   @id @default(uuid()) @db.Uuid
+  title          String
+  content        String   @default("")
+  projectId      String   @map("project_id") @db.Uuid
+  authorId       String   @map("author_id") @db.Uuid
+  lastEditedById String?  @map("last_edited_by_id") @db.Uuid
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author       User    @relation("DocumentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  lastEditedBy User?   @relation("DocumentEditor", fields: [lastEditedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@map("documents")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false) @map("is_read")
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  summary    String
+  metadata   Json?
+  userId     String   @map("user_id") @db.Uuid
+  projectId  String?  @map("project_id") @db.Uuid
+  teamId     String?  @map("team_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  team    Team?    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([projectId])
+  @@index([teamId])
+  @@index([userId])
+  @@map("activity_logs")
+}
